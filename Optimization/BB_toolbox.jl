@@ -41,14 +41,13 @@ Parameters:
 - `srand`: random number generation seed (for algorithms which use some stochastic search)
 
 """
-function optim_mg(x0, shed_max, xmin,xmax, algo=:GN_CRS2_LM, maxeval=1000, xtol_rel=1e-8, srand=1,load=Pload,cf_pv=Ppv1k,cf_wind=cf_wind)
+function optim_mg(x0, shed_max, xmin,xmax, dispatch=Microgrids.dispatch_1,algo=:GN_CRS2_LM, maxeval=1000, xtol_rel=1e-8, srand=1,load=Pload,cf_pv=Ppv1k,cf_wind=cf_wind)
     nx = length(x0) # number of optim variables
     opt = Opt(algo, nx)
     NLopt.srand(srand)
-    
     opt.lower_bounds = xmin
     opt.upper_bounds = xmax
-    opt.min_objective = (x, grad) -> obj(x, grad, shed_max,capex_def,Microgrids.dispatch_1,1e5,load,cf_pv,cf_wind)
+    opt.min_objective = (x, grad) -> obj(x, grad, shed_max,capex_def,dispatch,1e5,load,cf_pv,cf_wind)
     opt.xtol_rel = xtol_rel
     opt.maxeval = maxeval
     

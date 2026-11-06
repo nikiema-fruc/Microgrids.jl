@@ -677,7 +677,7 @@ function DPrecursion_jopt(K::Int32, pen::Float32,ref::Vector{Float32},σ::Float3
     LoH_grid = range(hytank.capacity * hytank.min_filling_ratio, hytank.capacity * hytank.max_filling_ratio, nloh)
     δ_grid =    range(-1,1,3)
 
-    time=[23.0,31,12]
+    time=[0.0,1,1]
 
     
     IBS = BSpline(Linear())

@@ -90,14 +90,14 @@ function dispatch_1(Pnl_req,
                 Pfc = min(Pfc_max,Pnl_req-Pbatt)
                 Pshed = Pnl_req - Pbatt - Pfc - Pgen 
             else 
-                Pfc=Pfc_min
+                Pfc= 0. #Pfc_min
                 if Pnl_req>=Pfc
                     Pbatt= Pnl_req-Pfc
                     Pshed = 0.0
                 else
                     
-               Pbatt = max(Pnl_req-Pfc,Pbatt_cmax)
-                Pdump = Pnl_req-Pfc-Pbatt
+                    Pbatt = max(Pnl_req-Pfc,Pbatt_cmax)
+                    Pdump = Pnl_req-Pfc-Pbatt
                 end
             end
         else
@@ -204,6 +204,67 @@ function dispatch_2(Pnl_req,
     end
 
     Pnl = Pnl_req - Pshed + Pspill
+
+    return Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc
+end
+
+function dispatch_mix(Pnl_req,
+                    Pbatt_cmax, Pbatt_dmax,
+                    Pgen_min , Pgen_max,
+                    Pelyz_min, Pelyz_max, 
+                    Pfc_min,  Pfc_max)
+    Pgen = 0.0
+    Pspill = 0.0
+    Pshed = 0.0
+    Pelyz = 0.0
+    Pfc = 0.0
+    Pdump = 0.0
+
+    # Pnl_req >= 0 - load excess - after evaluating the production (Pnl = Pload - VRE generation)
+    if Pnl_req >= 0.0
+       Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc= dispatch_1(Pnl_req, Pbatt_cmax, Pbatt_dmax, Pgen_min , Pgen_max, Pelyz_min, Pelyz_max, Pfc_min,  Pfc_max)
+    else
+
+        Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc= dispatch_2(Pnl_req, Pbatt_cmax, Pbatt_dmax, Pgen_min , Pgen_max, Pelyz_min, Pelyz_max, Pfc_min,  Pfc_max)
+    end
+
+  
+
+    return Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc
+end
+
+
+function dispatch_eco(Pnl_req,
+                    Pbatt_cmax, Pbatt_dmax,
+                    Pgen_min , Pgen_max,
+                    Pelyz_min, Pelyz_max, 
+                    Pfc_min,  Pfc_max,Plim_dis,Plim_ch)
+    Pgen = 0.0
+    Pspill = 0.0
+    Pshed = 0.0
+    Pelyz = 0.0
+    Pfc = 0.0
+    Pdump = 0.0
+
+    # Pnl_req >= 0 - load excess - after evaluating the production (Pnl = Pload - VRE generation)
+    if Pnl_req >= 0.0
+        if Pnl_req>=Plim_dis
+            Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc= dispatch_2(Pnl_req, Pbatt_cmax, Pbatt_dmax, Pgen_min , Pgen_max, Pelyz_min, Pelyz_max, Pfc_min,  Pfc_max)
+        else
+
+            Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc= dispatch_1(Pnl_req, Pbatt_cmax, Pbatt_dmax, Pgen_min , Pgen_max, Pelyz_min, Pelyz_max, Pfc_min,  Pfc_max)
+        end
+    else
+         if abs(Pnl_req)>=Plim_ch
+            Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc= dispatch_2(Pnl_req, Pbatt_cmax, Pbatt_dmax, Pgen_min , Pgen_max, Pelyz_min, Pelyz_max, Pfc_min,  Pfc_max)
+        else
+
+            Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc= dispatch_1(Pnl_req, Pbatt_cmax, Pbatt_dmax, Pgen_min , Pgen_max, Pelyz_min, Pelyz_max, Pfc_min,  Pfc_max)
+        end
+
+    end
+
+  
 
     return Pnl, Pgen , Pbatt, Pspill, Pshed, Pdump,Pelyz, Pfc
 end

@@ -30,7 +30,7 @@ module Microgrids
         Project, Sizing,DispatchableCompound,Battery, Photovoltaic, PVInverter, WindPower, Microgrid,
         capacity_from_wind,
         OperationTraj, OperationStats, increment,
-        operation, aggregation, dispatch_1,dispatch_2, production, 
+        operation, aggregation, dispatch_1,dispatch_2,dispatch_eco,dispatch_mix, production, 
         CostFactors, MicrogridCosts, component_costs, economics, MicrogridCashflow
         
 
@@ -110,9 +110,9 @@ function new_microgrid(sizing::Sizing = default_sizing,capex::Vector{Float64}=ca
     - Operational statistics from `sim_operation`
     - Microgrid project costs from `sim_economics`
     """
-    function simulate(mg::Microgrid, dispatch::Function,ε::Real=0.0)
+    function simulate(mg::Microgrid, dispatch::Function,ε::Real=0.0;Plim_ch=0.0,Plim_dis=0.0)
         # Run the microgrid operation
-        oper_traj = operation(mg, dispatch)
+        oper_traj = operation(mg, dispatch;Plim_ch=Plim_ch,Plim_dis=Plim_dis)
         # Aggregate the operation variables
         oper_stats = aggregation(mg, oper_traj, ε)
 
@@ -138,10 +138,10 @@ function new_microgrid(sizing::Sizing = default_sizing,capex::Vector{Float64}=ca
 Simulate the performance of a Microgrid project 
 Returns mg, traj, stats, costs
 """
-    function simulate_double(mg=mg,capex=capex_def,dispatch=dispatch_1)
+    function simulate_double(mg=mg,capex=capex_def,dispatch=dispatch_1;Plim_ch=0.0,Plim_dis=0.0)
 
     # Split decision variables (converted MW → kW):
-    oper_traj = operation(mg, dispatch)
+    oper_traj = operation(mg, dispatch;Plim_ch=Plim_ch,Plim_dis=Plim_dis)
     if mg.tanks.h2Tank.capacity>0.0
         a = oper_traj.LoH[end]/mg.tanks.h2Tank.capacity
     else
@@ -165,7 +165,7 @@ Returns mg, traj, stats, costs
 
     mg=new_microgrid(sizes,capex,ini,load,wind,cf_pv)
     # Launch simulation:
-    traj, stats, costs = simulate(mg,dispatch)
+    traj, stats, costs = simulate(mg,dispatch;Plim_ch=Plim_ch,Plim_dis=Plim_dis)
 
     return  mg, traj ,stats, costs
 end
@@ -173,7 +173,7 @@ end
 
 # to be updated
     function save_mg(mg::Microgrid , stats::OperationStats, traj::OperationTraj, path::String,mg_name::String)
-        mkdir(mg_name)
+        mkdir(path*mg_name)
         proj_path=path*mg_name*"/"
         nsteps=Int(length(mg.load)/mg.project.timestep)
         size_frame=DataFrame(Cgen=Float64[],

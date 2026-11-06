@@ -14,6 +14,126 @@ function plot_oper_traj(mg, oper_traj)
     
    
     
+    fig,( ax1, ax2) = plt.subplots(2,1,sharex=false)
+
+    y1 = min.(oper_traj.Prenew_pot,mg.load)
+    y2 = max.( oper_traj.Pbatt,0.0)
+    y3 = oper_traj.Pfc
+    y4 = abs.(min.( oper_traj.Pbatt,0.0))
+    y5 = oper_traj.Pelyz
+    y6 = oper_traj.power_shedding
+    y7 = oper_traj.power_curtailment
+    
+ 
+    y=np.vstack([y1,y2,y3,y5,y4,y6,y7])
+    fieldNames =(["Pren used by the load","battery_discharge","fuel cell", "elyz","battery_charge","shedding","spillage"])
+    
+    fieldColors = (["orange","mediumseagreen","pink","orchid","seagreen","black","red"])
+         
+    
+    ax1.plot(td, oper_traj.Prenew_pot,lw=2, "tab:orange", label="ren")
+    ax1.plot(td, mg.load,lw=2, label="load")
+    stacks = ax1.stackplot(td,y,labels=fieldNames, colors = fieldColors,alpha=0.8)
+   
+    stacks[2].set_hatch("--")
+    stacks[5].set_hatch("++")
+    stacks[6].set_hatch("\\")   
+    stacks[7].set_hatch("\\") 
+    
+    ax3=ax1.twinx()
+    ax3.set_ylim(0, 2)
+    ax3.plot(td, oper_traj.Ebatt[1:8760]/mg.storage.energy_rated, ls="--","C2",label="hourly battery level")
+    
+ #  ax4=ax2.twinx()
+   
+    ax2.plot(td, oper_traj.LoH[1:8760], "C2",label="level of H2")
+    
+  #  ax2.stairs(z,tm,fill="True",label="level of H2 at the end of each month")
+         
+    
+    ax1.set_title("hourly power repartition")
+    ax2.set_title("H2 level")
+    ax1.legend()
+    ax1.grid(true)
+    ax1.set(ylabel="kW")
+    ax2.legend()
+    ax3.legend()
+    ax2.grid(true)
+    ax2.set(ylabel="kg")
+    
+
+
+       fig.tight_layout()  
+       pygui(true)
+       plt.show()
+     return fig, ax1, ax2
+    
+end
+function plot_oper_traj_only(mg, oper_traj)
+    
+   
+    
+    fig, ax1 = plt.subplots(1,1)
+
+    y1 = min.(oper_traj.Prenew_pot,mg.load)
+    y2 = max.( oper_traj.Pbatt,0.0)
+    y3 = oper_traj.Pfc
+    y4 = abs.(min.( oper_traj.Pbatt,0.0))
+    y5 = oper_traj.Pelyz
+    y6 = oper_traj.power_shedding
+    y7 = oper_traj.power_curtailment
+    
+ 
+    y=np.vstack([y1,y2,y3,y5,y4,y6,y7])
+    fieldNames =(["Pren used by the load","battery_discharge","fuel cell", "elyz","battery_charge","shedding","spillage"])
+    
+    fieldColors = (["orange","mediumseagreen","pink","orchid","seagreen","black","red"])
+         
+    
+    ax1.plot(td, oper_traj.Prenew_pot,lw=2, "tab:orange", label="ren")
+    ax1.plot(td, mg.load,lw=2, label="load")
+    stacks = ax1.stackplot(td,y,labels=fieldNames, colors = fieldColors,alpha=0.8)
+   
+    stacks[2].set_hatch("--")
+    stacks[5].set_hatch("++")
+    stacks[6].set_hatch("\\")   
+    stacks[7].set_hatch("\\") 
+    
+    ax3=ax1.twinx()
+    ax3.set_ylim(0, 2)
+    ax3.plot(td, oper_traj.Ebatt[1:8760]/mg.storage.energy_rated, ls="--","C2",label="hourly battery level")
+    
+ #  ax4=ax2.twinx()
+   
+  
+    
+  #  ax2.stairs(z,tm,fill="True",label="level of H2 at the end of each month")
+         
+    
+    ax1.set_title("hourly power repartition")
+   
+    ax1.legend()
+    ax1.grid(true)
+    ax1.set(ylabel="kW")
+    
+    ax3.legend()
+   
+ 
+
+       fig.tight_layout()  
+       pygui(true)
+       plt.show()
+     return fig, ax1
+    
+end
+"""
+Plot the instantaneous power sharing of a microgrid furing one year
+plot_oper_traj(mg, oper_traj)
+"""
+function plot_oper_traj(mg, oper_traj,alpha)
+    
+   
+    
     fig,( ax1, ax2) = plt.subplots(2,1,sharex=true)
 
     y1 = min.(oper_traj.Prenew_pot,mg.load)
@@ -25,10 +145,10 @@ function plot_oper_traj(mg, oper_traj)
     y7 = oper_traj.power_curtailment
     
  
-    y=np.vstack([y1,y2,y3,y4,y5,y6,y7])
-    fieldNames =(["Pren used by the load","battery_discharge","fuel cell","battery_charge", "elyz","shedding","spillage"])
+    y=np.vstack([y1,y2,y3,y5,y4,y6,y7])
+    fieldNames =(["Pren used by the load","battery_discharge","fuel cell", "elyz","battery_charge","shedding","spillage"])
     
-    fieldColors = (["orange","mediumseagreen","hotpink","seagreen","orchid","black","red"])
+    fieldColors = (["orange","mediumseagreen","pink","orchid","seagreen","black","red"])
          
     
     ax1.plot(td, oper_traj.Prenew_pot,lw=2, "tab:orange", label="ren")
@@ -36,17 +156,17 @@ function plot_oper_traj(mg, oper_traj)
     stacks = ax1.stackplot(td,y,labels=fieldNames, colors = fieldColors,alpha=0.8)
    
     stacks[2].set_hatch("--")
-    stacks[4].set_hatch("++")
+    stacks[5].set_hatch("++")
     stacks[6].set_hatch("\\")   
     stacks[7].set_hatch("\\") 
     
     ax3=ax1.twinx()
     ax3.set_ylim(0, 2)
-    ax3.plot(td, oper_traj.Ebatt[1:8760]/mg.storage.energy_rated, ls="--","C2",label="hourly battery level")
-    
+    ax2.plot(td, oper_traj.Ebatt[1:8760]/mg.storage.energy_rated, ls="--","C4",label="hourly battery level")
+    ax3.plot(td, oper_traj.LoH[1:8760]/mg.tanks.h2Tank.capacity, "C3",label="level of H2")
  #  ax4=ax2.twinx()
    
-    ax2.plot(td, oper_traj.LoH[1:8760], "C2",label="level of H2")
+    ax2.plot(td, alpha, "C2",label="alpha")
     
   #  ax2.stairs(z,tm,fill="True",label="level of H2 at the end of each month")
          
@@ -89,7 +209,7 @@ function comp_oper_traj(mg1,mg2, oper_traj1, oper_traj2)
       y6 = oper_traj1.power_shedding
       y7 = oper_traj1.power_curtailment
       
-      Y1=np.vstack([y1,y2,y3,y4,y5,y6,y7])
+      Y1=np.vstack([y1,y2,y3,y5,y4,y6,y7])
       
    
       y1 = min.(oper_traj2.Prenew_pot,mg2.load)
@@ -100,12 +220,12 @@ function comp_oper_traj(mg1,mg2, oper_traj1, oper_traj2)
       y6 = oper_traj2.power_shedding
       y7 = oper_traj2.power_curtailment
       
-      Y2=np.vstack([y1,y2,y3,y4,y5,y6,y7])
+      Y2=np.vstack([y1,y2,y3,y5,y4,y6,y7])
    
           
-          fieldNames =(["Pren used by the load","battery_discharge","fuel cell","battery_charge", "elyz","shedding","spillage"])
+          fieldNames =(["Pren used by the load","battery_discharge","fuel cell", "elyz","battery_charge","shedding","spillage"])
       
-      fieldColors = (["orange","green","pink","green","magenta","black","red"])
+       fieldColors = (["orange","mediumseagreen","pink","orchid","seagreen","black","red"])
            
       
       ax1.plot(td, oper_traj1.Prenew_pot,lw=2, "tab:orange", label="ren")
@@ -117,24 +237,24 @@ function comp_oper_traj(mg1,mg2, oper_traj1, oper_traj2)
       
       
       stacks1[2].set_hatch("-")
-      stacks1[4].set_hatch("+")
+      stacks1[5].set_hatch("+")
       stacks1[6].set_hatch("\\")   
       stacks1[7].set_hatch("\\") 
       
       stacks2[2].set_hatch("-")
-      stacks2[4].set_hatch("+")
+      stacks2[5].set_hatch("+")
       stacks2[6].set_hatch("\\")   
       stacks2[7].set_hatch("\\") 
       
       ax3=ax1.twinx()
       ax3.set_ylim(0, 2)
-      ax3.plot(td, oper_traj1.Ebatt[1:end-1]/mg1.storage.energy_rated, ls="--","C2",label="hourly battery level")
+      ax3.plot(td, oper_traj1.Ebatt[1:end-1]/mg1.storage.energy_rated, ls="--","C2",label="Battery state of charge")
   
       
       
       ax4=ax2.twinx()
       ax4.set_ylim(0, 2)
-      ax4.plot(td, oper_traj2.Ebatt[1:end-1]/mg2.storage.energy_rated, ls="--","C2",label="hourly battery level")
+      ax4.plot(td, oper_traj2.Ebatt[1:end-1]/mg2.storage.energy_rated, ls="--","C2",label="Battery state of charge")
   
       
              
@@ -154,6 +274,33 @@ function comp_oper_traj(mg1,mg2, oper_traj1, oper_traj2)
        return fig,(ax1, ax2,ax3,ax4)
       
   end
+function comp_h2(oper_traj1, oper_traj2,l1,l2)
+ 
+       fig, ax1 = plt.subplots(1,1)
+
+   
+    ax1.plot(td, oper_traj1.LoH[1:8760], "C1",label=l1)
+    ax1.plot(td, oper_traj2.LoH[1:8760], "C2",label=l2)
+    
+  #  ax2.stairs(z,tm,fill="True",label="level of H2 at the end of each month")
+         
+    
+    ax1.set_title("Evolution de la masse d'hydrogène stockée")
+    
+    ax1.legend()
+    ax1.grid(true)
+    ax1.set(ylabel="kg")
+    ax1.set(xlabel="jours de l'année")
+
+    
+
+
+       fig.tight_layout()  
+       pygui(true)
+       plt.show()
+     return fig, ax1
+    
+  end
   """
     plot_cashflow(cashflow)
 
@@ -163,7 +310,7 @@ function plot_cashflow(cashflow)
     fig,ax=plt.subplots()
     
     years=collect(range(0,25,26))
-    x=[cashflow.pv, cashflow.wind, cashflow.fc ,cashflow.elyz, cashflow.batt, cashflow.h2_tank]
+    x=[cashflow.pv./1000.0, cashflow.wind./1000.0, cashflow.fc ./1000.0,cashflow.elyz./1000.0, cashflow.batt./1000.0, cashflow.h2_tank./1000.0]
     names=["PV" "Wind" "fc" "elyz" "batt" "h2_tank"]
     
     
@@ -174,9 +321,11 @@ function plot_cashflow(cashflow)
         p = ax.bar(years,x[i], 0.8, label=names[i], bottom=bottom,align="edge",capstyle="projecting")
         bottom .+= x[i]
         end
-        ax.set_title("cashflow diagrams")
+         ax.set(ylabel="K€")
+         ax.set(xlabel="years")
+        ax.set_title("cashflow diagram")
     ax.legend(loc="lower right")
-      ax.set_ylim(-3e7,2e7)
+     # ax.set_ylim(-3e7,2e7)
         pygui(true)
        plt.show()
         return fig, ax

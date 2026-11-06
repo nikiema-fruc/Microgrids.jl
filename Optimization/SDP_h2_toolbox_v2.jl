@@ -4,11 +4,12 @@ using Microgrids
 
 # Structure describing the state of the Microgrid
 struct State
-    Pnl
-    LoH
-    Ebatt
-    δ
+    Pnl::Float64
+    LoH::Float64
+    Ebatt::Float64
+    δ::Int64
 end
+
 """
     State(a::NTuple{6, Float64})
 
@@ -341,18 +342,18 @@ function dynamic(x::State, Pbt::Float64,Pnl_next::Float64, mg)
     LoH_next = x.LoH 
     PH2=0.
 
-    if (Pnl - Pbt > 1e-12)
+    if (Pnl - Pbt > 1e-3)
         PH2 = min(Pfc_max, max(Pfc_min, Pnl - Pbt))
         LoH_next = x.LoH - PH2 * fc.consumption_slope * dt
-        if (PH2>1e-12)
+        if (PH2>1e-3)
             δ_next = 1
         end
 
-    elseif (Pnl - Pbt <= Pel_min + 1e-12)
+    elseif (Pnl - Pbt <= Pel_min + 1e-3)
         PH2 = max(Pel_max, Pnl - Pbt)
         LoH_next = x.LoH - PH2 / el.consumption_slope * dt
         
-        if (PH2<-1e-12)
+        if (PH2<-1e-3)
             δ_next = -1
         end
 
@@ -476,13 +477,13 @@ function u2alpha(u,s,mg,ϵ=0.001f0)
   
     
     if  (min(u1,u2) -ϵ) <=u<= (max(u1,u2) +ϵ)
-        if u1==u2
+        if isapprox(u1,u2;atol=ϵ)
             α=1.0f0
         else
             α=(u-u2)/(u1-u2)
         end
     elseif (min(u2,u3)-ϵ)<=u<=(max(u3,u2)+ϵ)
-        if u2==u3
+        if isapprox(u3,u2;atol=ϵ)
             α=0.0f0
         else
             α=(u-u2)/(u2-u3)
@@ -504,11 +505,25 @@ end
     u2=ifelse(Pnl>=0.0f0,ifelse(Pnl-Pfc_min<0.0f0,ifelse(Pbt_max==Pnl,Pbt_max,max(Pnl-Pfc_min,Pbt_min)),max(0.0f0,Pbt_min)),ifelse(Pnl<=Pel_min,Pbt_max,max(Pbt_min,Pnl)))
     u3=Pbt_min
 
-    α=ifelse((min(u1,u2) -ϵ) <=u<= (max(u1,u2) +ϵ),ifelse(u1==u2,1.0f0,(u-u2)/(u1-u2)),ifelse(u2==u3,0.0f0,(u-u2)/(u2-u3)))
+    α=ifelse((min(u1,u2) -ϵ) <=u<= (max(u1,u2) +ϵ),ifelse(isapprox(u1,u2;atol=ϵ),1.0f0,(u-u2)/(u1-u2)),ifelse(isapprox(u3,u2;atol=ϵ),0.0f0,(u-u2)/(u2-u3)))
        
 
    
     return Float32(α)
+end
+
+function  u2us(s,mg,ϵ=0.001f0)
+    α=0.0f0
+   
+    Pbt_min, Pbt_max, Pel_min, Pfc_min = u_bounds_all(s, mg)
+    Pnl=s.Pnl
+    u1=ifelse(Pnl>=0.0f0,ifelse(Pnl-Pfc_min<Pbt_max<Pnl,Pnl-Pfc_min,Pbt_max),max(Pbt_min,Pnl))
+    u2=ifelse(Pnl>=0.0f0,ifelse(Pnl-Pfc_min<0.0f0,ifelse(Pbt_max==Pnl,Pbt_max,max(Pnl-Pfc_min,Pbt_min)),max(0.0f0,Pbt_min)),ifelse(Pnl<=Pel_min,Pbt_max,max(Pbt_min,Pnl)))
+    u3=Pbt_min
+
+    
+   
+    return Float32(u1),Float32(u2),Float32(u3)
 end
     
 
@@ -628,7 +643,7 @@ function DPrecursion(K::Int64, pen::Float64,  max_pnl::Float64, min_pnl::Float64
 end
 
 
-function DPrecursion_jopt(K::Int64, pen::Float64,ref::Vector{Float64},σ::Float64,ϕ::Float64, Pnl_cate,mg,d_rt::Float64=deg_ratio_rt,d_st::Float64=deg_ratio_st)
+function DPrecursion_jopt(K::Int64, pen::Float64,ref_mean::Vector{Float64},ref_std::Vector{Float64},σ::Float64,ϕ::Float64, Pnl_cate,mg,mi_l,d_rt::Float64=deg_ratio_rt,d_st::Float64=deg_ratio_st)
 
     el=mg.electrolyzer[1]
     fc= mg.dispatchables.fuel_cell[1]
@@ -646,7 +661,7 @@ function DPrecursion_jopt(K::Int64, pen::Float64,ref::Vector{Float64},σ::Float6
     LoH_grid = range(hytank.capacity * hytank.min_filling_ratio, hytank.capacity * hytank.max_filling_ratio, nloh)
     δ_grid =    range(-1,1,3)
 
-    time=[23.0,31,12]
+    time=[0.0,1,1]
 
     
     IBS = BSpline(Linear())
@@ -669,8 +684,8 @@ function DPrecursion_jopt(K::Int64, pen::Float64,ref::Vector{Float64},σ::Float6
         h = Int(time[1])
         m_next = Int(time_next[3])
         h_next = Int(time_next[1])
-
-        Jopt_next = Interpolations.scale(interpolate!(selectdim(Jopt, ndims(Jopt), k + 1), IBS),range(Pnl_cate[m_next, h_next+1, 1], Pnl_cate[m_next, h_next+1, end], nPnl), LoH_grid, Ebt_grid, δ_grid)
+     Jopt_next = extrapolate(Interpolations.scale(interpolate!(selectdim(Jopt, ndims(Jopt), k + 1), IBS),range(Pnl_cate[m_next, h_next+1, 1], Pnl_cate[m_next, h_next+1, end], nPnl), LoH_grid, Ebt_grid, δ_grid),Line())
+       # Jopt_next = Interpolations.scale(interpolate!(selectdim(Jopt, ndims(Jopt), k + 1), IBS),range(Pnl_cate[m_next, h_next+1, 1], Pnl_cate[m_next, h_next+1, end], nPnl), LoH_grid, Ebt_grid, δ_grid)
 
         @inbounds @threads for pnl = 1:nPnl
 
@@ -678,22 +693,22 @@ function DPrecursion_jopt(K::Int64, pen::Float64,ref::Vector{Float64},σ::Float6
 
                 xk = State(Pnl_grid[m, h+1, pnl], LoH_grid[loh], Ebt_grid[ebt], δ_grid[δ])
 
-                nu = u_range!(selectdim(Pbt_grid, 1, threadid()-1), xk, mg, 5, 24, 24) #peut changer de taille à régler
-                err=(xk.Pnl-ref[k])
+                nu = u_range!(selectdim(Pbt_grid, 1, threadid()), xk, mg, 5, 6, 6) #peut changer de taille à régler
+                err=(xk.Pnl-ref_mean[k])/ref_std[k]
                 #CREATE UGRID
                 Jk_xu_min = Inf
-                u_opt = Pbt_grid[threadid()-1, 1]
+                u_opt = Pbt_grid[threadid(), 1]
 
 
                 @inbounds for u_i = 1:nu  #gérer les situations où il n'y pas de u
-                    uk = Pbt_grid[threadid()-1, u_i]
+                    uk = Pbt_grid[threadid(), u_i]
                     Jk_xu = 0.0
 
 
                     x_next, Pshed, PH2 = dynamic(xk, uk, 0.0, mg)
 
                     @inbounds @fastmath for iw in eachindex(demand) # for each uncertainty value                
-                        Jk_xu += Jopt_next(ref[k+1] + (err * ϕ + demand[iw]), x_next.LoH, x_next.Ebatt, x_next.δ) * prob_demand[iw]
+                        Jk_xu += Jopt_next(ref_mean[k+1] + ref_std[k+1]* (err * ϕ + demand[iw]), x_next.LoH, x_next.Ebatt, x_next.δ) * prob_demand[iw]
 
                     end # each uncertainty
 
@@ -756,15 +771,15 @@ function DP_jopt(K::Int64, pen::Float64,Pnl,mg,d_rt=deg_ratio_rt,d_st=deg_ratio_
 
                 xk = State(Pnl[k], LoH_grid[loh], Ebt_grid[ebt], δ_grid[δ])
 
-                nu = u_range!(selectdim(Pbt_grid, 1, threadid()-1), xk, mg, 10, 12, 6) #peut changer de taille à régler
+                nu = u_range!(selectdim(Pbt_grid, 1, threadid()), xk, mg, 10, 12, 6) #peut changer de taille à régler
                 
                 #CREATE UGRID
                 Jk_xu_min = Inf
-                u_opt = Pbt_grid[threadid()-1, 1]
+                u_opt = Pbt_grid[threadid(), 1]
 
 
                 @inbounds for u_i = 1:nu  #gérer les situations où il n'y pas de u
-                    uk = Pbt_grid[threadid()-1, u_i]
+                    uk = Pbt_grid[threadid(), u_i]
                     Jk_xu = 0.0
 
 
@@ -1063,7 +1078,7 @@ function DPrecursion_rb_cost(K::Int64, pen::Float64, max_pnl::Float64, min_pnl::
     return Jopt[:, :, :, :, 1]
 
 end
-function sdp_simu_jopt(Jopt, n, pen,ϕ,σ,Pnl_cate, mg1,ref::Vector{Float64},Pnl::Vector{Float64},d_rt::Float64=deg_ratio_rt,d_st::Float64=deg_ratio_st,data=data)
+function sdp_simu_jopt(Jopt, n, pen,ϕ,σ,Pnl_cate, mg1,ref_mean::Vector{Float64},ref_std::Vector{Float64},Pnl::Vector{Float64},d_rt::Float64=deg_ratio_rt,d_st::Float64=deg_ratio_st,data=data)
    
    el=mg1.electrolyzer[1]
     fc= mg1.dispatchables.fuel_cell[1]
@@ -1122,7 +1137,7 @@ function sdp_simu_jopt(Jopt, n, pen,ϕ,σ,Pnl_cate, mg1,ref::Vector{Float64},Pnl
         J_interp = Interpolations.extrapolate(Interpolations.scale(Interpolations.interpolate!(selectdim(Jopt, ndims(Jopt), k + 1), IBS), range(Pnl_cate[m_next, h_next+1, 1], Pnl_cate[m_next, h_next+1, end], nPnl), LoH_grid, Ebt_grid, δ_grid), Line())
 
         xk = State(Pnl[k], Loh[k], Ebt[k], δ)
-        err=(xk.Pnl-ref[k])
+        err=(xk.Pnl-ref_mean[k])/ref_std[k]
         nu = u_range!(Pbt_grid, xk, mg1, 5, 49, 49)
        
         
@@ -1137,7 +1152,7 @@ function sdp_simu_jopt(Jopt, n, pen,ϕ,σ,Pnl_cate, mg1,ref::Vector{Float64},Pnl
            x_next, Ps, Ph2 = dynamic(xk, uk, 0.0, mg1)
 
                 @inbounds @fastmath for iw in eachindex(demand) # for each uncertainty value                
-                Jk_xu += J_interp(ref[k+1] + (err * ϕ + demand[iw]) , x_next.LoH, x_next.Ebatt, x_next.δ) * prob_demand[iw]
+                Jk_xu += J_interp(ref_mean[k+1] + ref_std[k+1]*(err * ϕ + demand[iw]) , x_next.LoH, x_next.Ebatt, x_next.δ) * prob_demand[iw]
                 end # each uncertainty
 
 
@@ -1401,6 +1416,411 @@ function sdp_simu_jopt_mc(Jopt, n, pen, mg1, Pnl_cate, Pnl_prob,Pnl,d_rt=deg_rat
     costs = economics(mg1, stats)
 
     return traj, stats, costs
+end
+
+
+function simu_min_cost(n, mg1,Pnl,d_rt=deg_ratio_rt,d_st=deg_ratio_st;data=data)
+   el=mg1.electrolyzer[1]
+    fc= mg1.dispatchables.fuel_cell[1]
+    bt = mg1.storage 
+     hytank = mg1.tanks.h2Tank
+    Pren = zeros(n)
+   Pren = production(mg1.nondispatchables[1]) .+ production(mg1.nondispatchables[2])
+    
+    Pbt = zeros(n)
+    Pel = zeros(n)
+    Pfc = zeros(n)
+    Ebt = zeros(n + 1)
+   
+    Loh = zeros(n + 1)
+    Lof = zeros(n + 1)
+    Pgen = zeros(n)
+    Phb = zeros(n)
+    Pshed = zeros(n)
+    Pdump = zeros(n)
+    Pspill = zeros(n)
+    
+    IBS = BSpline(Linear())
+    δ=0
+    Ebt[1] = 0.
+    Loh[1] = hytank.ini_filling_ratio * hytank.capacity
+    
+
+    
+    for k = 1:n
+       
+        xk = State(Pnl[k], Loh[k], Ebt[k],δ)
+        u1,u2,u3= u2us(xk,mg1)
+        
+      #  @assert cat >= 1 && cat <= 16 "error $cat, $(xk.Pnl),  $(h+1), $m, $(Pnl_cate[m,h+1,1]), $(xk.Pnl-Pnl_cate[m,h+1,1]), $(Pnl_cate[m,h+1,2]-Pnl_cate[m,h+1,1]))"
+        #  nu_bt= Int(ceil((umax.P_bt-umin.P_bt)/dbt)) + 1
+        #  nu_h2= Int(ceil((umax.P_H2-umin.P_H2)/dh2)) + 1
+
+
+
+        x_next, Ps, Ph21 = dynamic(xk, Float64(u1), 0.0, mg1)
+         x_next, Ps, Ph22 = dynamic(xk, Float64(u2), 0.0, mg1)
+        #CREATE UGRID
+        
+        u_opt = 0.0
+        ph_opt = 0.0
+
+
+        
+        c1= cost_to_go(0.0,0.0,Ph21,Float64(u1),xk.δ,fc,el,bt,d_rt,d_st) 
+        c2= cost_to_go(0.0,0.0,Ph22,Float64(u2),xk.δ,fc,el,bt,d_rt,d_st) 
+        if (c1< c2)
+            u_opt = u1
+        else
+            u_opt=u2
+        end
+
+    
+        x_next, Ps, Ph2 = dynamic(xk, Float64(u_opt), 0.0, mg1)
+        Pbt[k] = u_opt
+        Pel[k] = ifelse(Ph2 > 0.0, 0.0, -Ph2)
+        Pfc[k] = ifelse(Ph2 > 0.0, Ph2, 0.0)
+        Ebt[k+1] = x_next.Ebatt
+        Loh[k+1] = x_next.LoH
+        Pspill[k] = ifelse(Ps > 0.0, 0.0, -Ps)
+        Pshed[k] = ifelse(Ps > 0.0, Ps, 0.0)
+        δ=x_next.δ
+
+
+    end
+    traj = OperationTraj(Float64.(Pnl), Pshed, Float64.(Pren), Pgen, Pfc, Pel, Phb, Ebt, Pbt, Loh, Lof, Pspill, Pdump)
+    stats = aggregation(mg1, traj)
+    # Eval the microgrid costs
+    costs = economics(mg1, stats)
+
+    return traj, stats, costs
+end
+
+
+function sdp_simu_min( n, mg1,Pnl,d_rt=deg_ratio_rt,d_st=deg_ratio_st;data=data)
+   
+   
+   el=mg1.electrolyzer[1]
+    fc= mg1.dispatchables.fuel_cell[1]
+    bt = mg1.storage 
+     hytank = mg1.tanks.h2Tank
+    Pren = zeros(n)
+   Pren = production(mg1.nondispatchables[1]) .+ production(mg1.nondispatchables[2])
+
+    Pbt = zeros(n)
+    Pel = zeros(n)
+    Pfc = zeros(n)
+    Ebt = zeros(n + 1)
+   
+    Loh = zeros(n + 1)
+    Lof = zeros(n + 1)
+    Pgen = zeros(n)
+    Phb = zeros(n)
+    Pshed = zeros(n)
+    Pdump = zeros(n)
+    Pspill = zeros(n)
+    
+    IBS = BSpline(Linear())
+    δ=0
+    Ebt[1] = 0.
+    Loh[1] = hytank.ini_filling_ratio * hytank.capacity
+   
+    
+    Pbt_grid = zeros(100)
+
+    for k = 1:n
+        
+
+
+
+        xk = State(Pnl[k], Loh[k], Ebt[k],δ)
+        
+        
+      #  @assert cat >= 1 && cat <= 16 "error $cat, $(xk.Pnl),  $(h+1), $m, $(Pnl_cate[m,h+1,1]), $(xk.Pnl-Pnl_cate[m,h+1,1]), $(Pnl_cate[m,h+1,2]-Pnl_cate[m,h+1,1]))"
+        nu = u_range!(Pbt_grid, xk, mg1, 5, 49, 49)
+        #  nu_bt= Int(ceil((umax.P_bt-umin.P_bt)/dbt)) + 1
+        #  nu_h2= Int(ceil((umax.P_H2-umin.P_H2)/dh2)) + 1
+
+
+
+
+        #CREATE UGRID
+        Jk_xu_min = Inf
+        u_opt = 0.0
+        ph_opt = 0.0
+
+
+        @inbounds for u_i = 1:nu  #gérer les situations où il n'y pas de u
+            uk = Pbt_grid[u_i]
+            Jk_xu = 0.0
+            x_next, Ps, Ph2 = dynamic(xk, uk, 0.0, mg1)
+
+           
+            #   @assert Jk_xu=0.0!=0 " cout nul"
+           Jk_xu = cost_to_go(0.0,Ps,Ph2,uk,xk.δ,fc,el,bt,d_rt,d_st) 
+            if (Jk_xu < Jk_xu_min)
+                u_opt = uk
+                Jk_xu_min = Jk_xu
+                ph_opt = Ph2
+            end
+
+        end #each control
+        x_next, Ps, Ph2 = dynamic(xk, u_opt, 0.0, mg1)
+        Pbt[k] = u_opt
+        Pel[k] = ifelse(Ph2 > 0.0, 0.0, -Ph2)
+        Pfc[k] = ifelse(Ph2 > 0.0, Ph2, 0.0)
+        Ebt[k+1] = x_next.Ebatt
+        Loh[k+1] = x_next.LoH
+        Pspill[k] = ifelse(Ps > 0.0, 0.0, -Ps)
+        Pshed[k] = ifelse(Ps > 0.0, Ps, 0.0)
+        δ=x_next.δ
+
+
+    end
+    traj = OperationTraj(Float64.(Pnl), Pshed, Float64.(Pren), Pgen, Pfc, Pel, Phb, Ebt, Pbt, Loh, Lof, Pspill, Pdump)
+    stats = aggregation(mg1, traj)
+    # Eval the microgrid costs
+    costs = economics(mg1, stats)
+
+    return traj, stats, costs
+end
+
+function simu_mix(n, mg1,Pnl,d_rt=deg_ratio_rt,d_st=deg_ratio_st;data=data)
+   el=mg1.electrolyzer[1]
+    fc= mg1.dispatchables.fuel_cell[1]
+    bt = mg1.storage 
+     hytank = mg1.tanks.h2Tank
+     Pfc_min= fc.power_rated * fc.minimum_load_ratio
+    Pren = zeros(n)
+   Pren = production(mg1.nondispatchables[1]) .+ production(mg1.nondispatchables[2])
+
+    Pbt = zeros(n)
+    Pel = zeros(n)
+    Pfc = zeros(n)
+    Ebt = zeros(n + 1)
+   
+    Loh = zeros(n + 1)
+    Lof = zeros(n + 1)
+    Pgen = zeros(n)
+    Phb = zeros(n)
+    Pshed = zeros(n)
+    Pdump = zeros(n)
+    Pspill = zeros(n)
+    
+    IBS = BSpline(Linear())
+    δ=0
+    deltas=zeros(8760)
+    Ebt[1] = 0.
+    Loh[1] = hytank.ini_filling_ratio * hytank.capacity
+    
+
+    
+    for k = 1:n
+       
+        xk = State(Pnl[k], Loh[k], Ebt[k],δ)
+        u1,u2,u3= u2us(xk,mg1)
+        
+      #  @assert cat >= 1 && cat <= 16 "error $cat, $(xk.Pnl),  $(h+1), $m, $(Pnl_cate[m,h+1,1]), $(xk.Pnl-Pnl_cate[m,h+1,1]), $(Pnl_cate[m,h+1,2]-Pnl_cate[m,h+1,1]))"
+        #  nu_bt= Int(ceil((umax.P_bt-umin.P_bt)/dbt)) + 1
+        #  nu_h2= Int(ceil((umax.P_H2-umin.P_H2)/dh2)) + 1
+
+        deltas[k]=δ
+
+        
+        u_opt = 0.0
+        ph_opt = 0.0
+
+        if (Pnl[k]>=0)
+            if δ==1
+                #u_opt=ifelse(Pnl[k]>=Pfc_min,u2,Pnl[k]-Pfc_min)
+                #u_opt=ifelse(u1==u2,u1,Pnl[k]-Pfc_min)
+                if Pnl[k]>=Pfc_min
+                    u_opt=u2
+                else
+                    u_opt=ifelse(u3<=Pnl[k]-Pfc_min,Pnl[k]-Pfc_min,u1)
+                end
+            else
+                u_opt = u1
+            end
+        else
+            if k>2 
+                if δ==1 && (sum((Pnl[k-1:k] .- Pnl[k-2:k-1] ).<=0.0f0)<2 || Pnl[k-1]>0.0f0)
+                    u_opt=ifelse(u3<=u1-Pfc_min,u1-Pfc_min,u1)
+                elseif Pbt[k-1]>=1e-3
+                    u_opt=u1
+                else
+                    
+                    if Ebt[k]<0.5*bt.energy_rated
+                        u_opt=u1
+                    elseif (Pnl[k]<Pnl[k-1])&&(Pnl[k-1]<Pnl[k-2]) 
+                        u_opt=u2
+                    else
+                         u_opt=u1
+                    end
+                    
+                    
+
+                end
+            else
+                if Ebt[k]<0.5*bt.energy_rated
+                    u_opt=u1
+                else
+                    u_opt=u2
+                end
+                
+            end
+        end
+
+    
+        x_next, Ps, Ph2 = dynamic(xk, Float64(u_opt), 0.0, mg1)
+        Pbt[k] = u_opt
+        Pel[k] = ifelse(Ph2 > 0.0, 0.0, -Ph2)
+        Pfc[k] = ifelse(Ph2 > 0.0, Ph2, 0.0)
+        Ebt[k+1] = x_next.Ebatt
+        Loh[k+1] = x_next.LoH
+        Pspill[k] = ifelse(Ps > 0.0, 0.0, -Ps)
+        Pshed[k] = ifelse(Ps > 0.0, Ps, 0.0)
+        δ=x_next.δ
+        
+
+
+    end
+    traj = OperationTraj(Float64.(Pnl), Pshed, Float64.(Pren), Pgen, Pfc, Pel, Phb, Ebt, Pbt, Loh, Lof, Pspill, Pdump)
+    stats = aggregation(mg1, traj)
+    # Eval the microgrid costs
+    costs = economics(mg1, stats)
+
+    return traj, stats, costs,deltas
+end
+
+function simu_micmac(n, mg1,Pnl_cate, Pnl_prob,Pnl,d_rt=deg_ratio_rt,d_st=deg_ratio_st;data=data)
+   el=mg1.electrolyzer[1]
+    fc= mg1.dispatchables.fuel_cell[1]
+    bt = mg1.storage 
+     hytank = mg1.tanks.h2Tank
+     Pfc_min= fc.power_rated * fc.minimum_load_ratio
+    Pren = zeros(n)
+   Pren = production(mg1.nondispatchables[1]) .+ production(mg1.nondispatchables[2])
+
+    Pbt = zeros(n)
+    Pel = zeros(n)
+    Pfc = zeros(n)
+    Ebt = zeros(n + 1)
+   
+    Loh = zeros(n + 1)
+    Lof = zeros(n + 1)
+    Pgen = zeros(n)
+    Phb = zeros(n)
+    Pshed = zeros(n)
+    Pdump = zeros(n)
+    Pspill = zeros(n)
+    
+    IBS = BSpline(Linear())
+    δ=0
+    deltas=zeros(8760)
+    Ebt[1] = 0.
+    Loh[1] = hytank.ini_filling_ratio * hytank.capacity
+     n_cat = length(Pnl_cate[1, 1, :]) - 1
+
+    
+    for k = 1:n
+       if k < n
+            time_next = [Float64(data.Hour[k+1]), Float64(data.Day[k+1]), Float64(data.Month[k+1])]
+
+        else
+            time_next = [0., 1, 1]
+        end
+
+        time = [Float64(data.Hour[k]), Float64(data.Day[k]), Float64(data.Month[k])]
+        m = Int(time[3])
+        h = Int(time[1])
+        m_next = Int(time_next[3])
+        h_next = Int(time_next[1])
+
+
+        xk = State(Pnl[k], Loh[k], Ebt[k],δ)
+         cat = Int(div(xk.Pnl - Pnl_cate[m, h+1, 1], Pnl_cate[m, h+1, 2] - Pnl_cate[m, h+1, 1]) + 1)
+
+        if cat > 16
+            cat = 16
+        end
+        
+        if cat < 1
+            cat = 1
+        end
+
+        u1,u2,u3= u2us(xk,mg1)
+        esp=0.0
+        
+      @fastmath for iw = 1:n_cat # for each uncertainty value  
+                if Pnl_prob[m, h+1, iw, cat] != 0.0
+                    
+                    #esp+= (Pnl_cate[m_next, h_next+1, iw]+Pnl_cate[m_next, h_next+1, iw+1]) * Pnl_prob[m, h+1, iw, cat]/2
+                    esp+= Pnl_cate[m_next, h_next+1, iw+1]*Pnl_prob[m, h+1, iw, cat]
+                end
+            end # each uncertainty
+        deltas[k]=δ
+
+        
+        u_opt = 0.0
+        ph_opt = 0.0
+
+        if (Pnl[k]>=0)
+            if δ==1
+                #u_opt=ifelse(Pnl[k]>=Pfc_min,u2,Pnl[k]-Pfc_min)
+                #u_opt=ifelse(u1==u2,u1,Pnl[k]-Pfc_min)
+                if Pnl[k]>=Pfc_min
+                    u_opt=u2
+                else
+                    u_opt=ifelse(u3<=Pnl[k]-Pfc_min,Pnl[k]-Pfc_min,u1)
+                end
+            else
+                u_opt = u1
+            end
+        else
+            if k>1 
+                if δ==1 && esp>=Pnl[k]
+                    u_opt=ifelse(u3<=u1-Pfc_min,u1-Pfc_min,u1)
+                elseif Pbt[k-1]>=1e-3
+                    u_opt=u1
+                else
+
+                    if Ebt[k]<0.75*bt.energy_rated
+                        u_opt=u1
+                    else
+                        u_opt=u2
+                    end
+                end
+            else
+                if Ebt[k]<0.75*bt.energy_rated
+                    u_opt=u1
+                else
+                    u_opt=u2
+                end
+                
+            end
+        end
+
+    
+        x_next, Ps, Ph2 = dynamic(xk, Float64(u_opt), 0.0, mg1)
+        Pbt[k] = u_opt
+        Pel[k] = ifelse(Ph2 > 0.0, 0.0, -Ph2)
+        Pfc[k] = ifelse(Ph2 > 0.0, Ph2, 0.0)
+        Ebt[k+1] = x_next.Ebatt
+        Loh[k+1] = x_next.LoH
+        Pspill[k] = ifelse(Ps > 0.0, 0.0, -Ps)
+        Pshed[k] = ifelse(Ps > 0.0, Ps, 0.0)
+        δ=x_next.δ
+        
+
+
+    end
+    traj = OperationTraj(Float64.(Pnl), Pshed, Float64.(Pren), Pgen, Pfc, Pel, Phb, Ebt, Pbt, Loh, Lof, Pspill, Pdump)
+    stats = aggregation(mg1, traj)
+    # Eval the microgrid costs
+    costs = economics(mg1, stats)
+
+    return traj, stats, costs,deltas
 end
 
 

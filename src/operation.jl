@@ -343,7 +343,7 @@ end
 Simulate the annual operation of the microgrid `mg` and return the
 hourly operation variables `OperationTraj`.
 """
-function operation(mg::Microgrid, dispatch::Function)
+function operation(mg::Microgrid, dispatch::Function;Plim_ch=0.0,Plim_dis=0.0)
     # Type of all variables: Float64 or ForwardDiff.Dual{...}
     Topt = typeof(mg).parameters[1]
 
@@ -425,8 +425,11 @@ function operation(mg::Microgrid, dispatch::Function)
     LoF_ini = mg.tanks.fuelTank.ini_filling_ratio * mg.tanks.fuelTank.capacity
     LoF[1] = LoF_ini
 
-   
-  
+    #Plim_ch=(((deg_ratio_rt/0.1)*(mg.dispatchables.fuel_cell[1].power_rated*mg.dispatchables.fuel_cell[1].investment_price) + (deg_ratio_rt/0.1)*(mg.electrolyzer[1].power_rated*mg.electrolyzer[1].investment_price))*mg.storage.energy_rated*mg.storage.lifetime_cycles*(1-2*mg.storage.loss_factor))/(mg.storage.investment_price*mg.storage.energy_rated*(1/(0.0625*56)))
+    #Plim_dis= ((deg_ratio_rt/0.1)*(mg.dispatchables.fuel_cell[1].power_rated*mg.dispatchables.fuel_cell[1].investment_price)*mg.storage.energy_rated*mg.storage.lifetime_cycles*(1-mg.storage.loss_factor))/(mg.storage.investment_price*mg.storage.energy_rated)
+    #Plim_ch=2697.244
+    #Plim_dis=1124.777
+ 
     for k=1:K
         # Storage energy and power limits 
         Psto_emin = - (Esto_max - Esto[k]) / ((1 - sto_loss) * dt)
@@ -447,8 +450,11 @@ function operation(mg::Microgrid, dispatch::Function)
         Pgen_dmax .=  min.(Pgen_emax,Pgen_max)
 
         # dispatch
-        Pnl[k], Pgen[k,1], Psto[k], Pspill[k], Pshed[k], Pdump[k], Pelyz[k,1], Pfc[k,1] = dispatch(Pnl_request[k], Psto_cmax, Psto_dmax, Pgen_min[1], Pgen_dmax[1],  Pelyz_min[1],Pelyz_cmax[1], Pfc_min[1],Pfc_pmax[1])
-
+        if dispatch==dispatch_eco
+             Pnl[k], Pgen[k,1], Psto[k], Pspill[k], Pshed[k], Pdump[k], Pelyz[k,1], Pfc[k,1] = dispatch(Pnl_request[k], Psto_cmax, Psto_dmax, Pgen_min[1], Pgen_dmax[1],  Pelyz_min[1],Pelyz_cmax[1], Pfc_min[1],Pfc_pmax[1],Plim_dis,Plim_ch)
+        else
+            Pnl[k], Pgen[k,1], Psto[k], Pspill[k], Pshed[k], Pdump[k], Pelyz[k,1], Pfc[k,1] = dispatch(Pnl_request[k], Psto_cmax, Psto_dmax, Pgen_min[1], Pgen_dmax[1],  Pelyz_min[1],Pelyz_cmax[1], Pfc_min[1],Pfc_pmax[1])
+        end
         # Battery storage dynamics
         Esto[k+1] = Esto[k] - (Psto[k] + sto_loss * abs(Psto[k])) * dt
 
@@ -713,7 +719,7 @@ function aggregation(mg::Microgrid, oper_traj::OperationTraj, ε::Real=0.0)
     hb_min_rt=0.;
     hb_ru2=0;
     hb_ro2 =0;
-
+    
     # auxilliary counter:
     shed_duration = 0.0; # duration of current load shedding event (h)
     Pload_avg = load_energy/(K*dt) # kW
@@ -731,7 +737,7 @@ function aggregation(mg::Microgrid, oper_traj::OperationTraj, ε::Real=0.0)
                                                                                                                     hb_rt_at_nom,hb_max_rt,hb_min_rt,hb_ru2,hb_ro2,cr[4],hb_starts)
         # Load shedding: shedding duration and maximum shedding duration
         Pshed = oper_traj.power_shedding[k]
-        if Pshed > 0.0
+        if Pshed > 1e-3
             Pshed_norm = Pshed / (ε * Pload_avg) # can be Inf e.g. for ε=0.0
             if Pshed_norm <= 1.0
                 # relaxation of discontinuous load statistics for small Pshed
