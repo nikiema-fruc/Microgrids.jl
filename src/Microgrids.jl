@@ -215,7 +215,7 @@ end
        else
            c=0.0
        end
-        mg=new_microgrid(sizing,capex_def,[a,b,c])
+        mg=new_microgrid(sizing,capex_def,[a,b,c],traj.power_net_load.+traj.Prenew_pot)
         stats = aggregation(mg, traj, 0.0)
 
         return mg,traj,stats
